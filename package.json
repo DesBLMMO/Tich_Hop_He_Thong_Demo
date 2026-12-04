@@ -1,0 +1,30 @@
+{
+  "name": "integration-rest-portal",
+  "version": "1.0.0",
+  "description": "Chủ đề 04 - Tích hợp ứng dụng qua REST API và Portal: Academic API, Finance API, Portal tổng hợp",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "seed": "node --disable-warning=ExperimentalWarning academic-service/src/seed.js && node --disable-warning=ExperimentalWarning finance-service/src/seed.js",
+    "verify:db": "node --disable-warning=ExperimentalWarning scripts/verify-db.js",
+    "start:academic": "node --disable-warning=ExperimentalWarning academic-service/src/server.js",
+    "start:finance": "node --disable-warning=ExperimentalWarning finance-service/src/server.js",
+    "start:portal": "node portal-service/src/server.js",
+    "start": "concurrently -n ACADEMIC,FINANCE,PORTAL -c cyan,magenta,green \"npm:start:academic\" \"npm:start:finance\" \"npm:start:portal\"",
+    "start:backend": "concurrently -n ACADEMIC,FINANCE -c cyan,magenta \"npm:start:academic\" \"npm:start:finance\"",
+    "test": "newman run postman/Chu-de-04.postman_collection.json -e postman/local.postman_environment.json -r cli,htmlextra --reporter-htmlextra-export reports/newman-report.html",
+    "test:vm": "newman run postman/Chu-de-04.postman_collection.json -e postman/vm.postman_environment.json -r cli,htmlextra --reporter-htmlextra-export reports/newman-report-vm.html"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.6.0"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "newman": "^6.2.1",
+    "newman-reporter-htmlextra": "^1.23.1"
+  }
+}

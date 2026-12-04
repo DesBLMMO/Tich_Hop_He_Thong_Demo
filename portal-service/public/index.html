@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cổng thông tin sinh viên </title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Cổng thông tin sinh viên</h1>
+    </div>
+    <div class="topbar-right">
+      <div class="health" id="health" title="Trạng thái dịch vụ, cầu dao &amp; cache (cập nhật mỗi 3s)">
+        <span class="dot gray"></span> Đang kiểm tra dịch vụ…
+      </div>
+      <button type="button" class="lab-toggle-btn" id="toggleLabBtn">Demo Lab</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <section class="card lab-panel" id="labPanel" hidden>
+      <div class="lab-header">
+        <h2>Demo Lab <small>Giả lập sự cố 1 chạm &amp; Circuit Breaker</small></h2>
+        <div class="lab-actions">
+          <button type="button" class="btn-outline" id="resetPortalBtn" title="Đóng lại cầu dao &amp; xoá bộ nhớ đệm dự phòng"> Đóng Cầu dao &amp; Xoá Cache</button>
+          <button type="button" class="btn-outline" id="resetAllBtn" title="Đưa cả 2 API về bình thường và khôi phục dữ liệu mẫu ban đầu"> Khôi phục mặc định</button>
+        </div>
+      </div>
+      <div class="lab-grid">
+        <div class="lab-box">
+          <div class="lab-box-head">
+            <b>Academic API</b>
+            <span class="cb-pill" id="labAcademicCb">CB: CLOSED (0/3)</span>
+          </div>
+          <div class="chaos-btns" data-target="academic">
+            <button type="button" class="chaos-btn active" data-mode="normal"> Bình thường</button>
+            <button type="button" class="chaos-btn warn" data-mode="delay" data-ms="5000"> Chậm 5s</button>
+            <button type="button" class="chaos-btn err" data-mode="error"> Lỗi 500</button>
+            <button type="button" class="chaos-btn err" data-mode="db_error"> Lỗi DB</button>
+          </div>
+        </div>
+        <div class="lab-box">
+          <div class="lab-box-head">
+            <b>Finance API</b>
+            <span class="cb-pill" id="labFinanceCb">CB: CLOSED (0/3)</span>
+          </div>
+          <div class="chaos-btns" data-target="finance">
+            <button type="button" class="chaos-btn active" data-mode="normal">Bình thường</button>
+            <button type="button" class="chaos-btn warn" data-mode="delay" data-ms="5000"> Chậm 5s</button>
+            <button type="button" class="chaos-btn err" data-mode="error">Lỗi 500</button>
+            <button type="button" class="chaos-btn err" data-mode="db_error"> Lỗi DB</button>
+          </div>
+        </div>
+      </div>
+      <p class="lab-hint">
+         <b>Gợi ý demo:</b> Tra cứu <code>B21DCCN002</code> 1 lần để nạp Cache → Bật <b>Lỗi 500</b> (hoặc <b>Chậm 5s</b>) ở Finance → Tra cứu lại 3 lần để thấy <b>Fallback Cache</b> cứu dữ liệu → Lần thứ 4 <b>Cầu dao nhảy sang OPEN</b> trả kết quả tức thì!
+      </p>
+    </section>
+
+    <section class="card search">
+      <h2>Tra cứu theo mã sinh viên</h2>
+      <form id="searchForm" novalidate>
+        <div class="search-row">
+          <input id="studentId" name="studentId" type="text" placeholder="Ví dụ: B21DCCN001" autocomplete="off" maxlength="60" />
+          <select id="semesterFilter" aria-label="Lọc theo học kỳ">
+            <option value="">Tất cả học kỳ</option>
+            <option value="2025-2026_HK2">2025-2026_HK2</option>
+            <option value="2025-2026_HK1">2025-2026_HK1</option>
+            <option value="2024-2025_HK2">2024-2025_HK2</option>
+          </select>
+          <button type="submit" id="submitBtn">Tra cứu</button>
+        </div>
+        <div class="field-error" id="fieldError" hidden></div>
+        <div class="hint">
+          <span>Thử nhanh:</span>
+          <span><code data-id="B21DCCN001">B21DCCN001</code> (đủ dữ liệu)</span>
+          <span><code data-id="B21DCCN002">B21DCCN002</code> (còn nợ)</span>
+          <span><code data-id="B25DCCN014">B25DCCN014</code> (chưa có học phí)</span>
+          <span><code data-id="B21DCCN999">B21DCCN999</code> (không tồn tại)</span>
+          <span><code class="danger" data-id="ABC123">ABC123</code> (sai định dạng)</span>
+        </div>
+        <div class="toggles-row">
+          <label class="toggle">
+            <input type="checkbox" id="skipClientValidation" />
+            Bỏ qua kiểm tra phía trình duyệt (để thấy Portal Server trả 400)
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="bypassCache" />
+            Bỏ qua Fallback Cache khi dịch vụ lỗi
+          </label>
+        </div>
+      </form>
+    </section>
+
+    <section id="result" hidden>
+      <div class="status-line" id="statusLine"></div>
+      <div id="alerts"></div>
+
+      <div class="card" id="studentCard" hidden>
+        <h2>Thông tin sinh viên <span class="badge b-info">nguồn: Academic API</span></h2>
+        <dl id="studentInfo"></dl>
+      </div>
+
+      <div class="card" id="tuitionCard" hidden>
+        <div class="section-head">
+          <h2>Học phí <span class="badge b-info">nguồn: Finance API</span></h2>
+          <span id="cacheBadge" class="cache-badge" hidden>Dữ liệu từ Fallback Cache</span>
+        </div>
+        <div class="totals" id="tuitionSummary"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Học kỳ</th>
+                <th>Nội dung</th>
+                <th class="num">Tín chỉ</th>
+                <th class="num">Số tiền</th>
+                <th class="num">Đã đóng</th>
+                <th class="num">Còn lại</th>
+                <th>Hạn nộp</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="feeRows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" id="sourcesCard">
+        <h2>Trạng thái các nguồn dữ liệu</h2>
+        <div id="sourcesSummary" class="sources"></div>
+        <div id="liveDiagram" class="live-diagram"></div>
+        <details>
+          <summary>Xem JSON gốc Portal trả về</summary>
+          <pre id="rawJson"></pre>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="payModal" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Đóng học phí</h3>
+        <button type="button" class="close-btn" id="closePayModal">&times;</button>
+      </div>
+      <p class="modal-sub" id="payModalDesc"></p>
+      <form id="payForm" novalidate>
+        <div class="form-row">
+          <label for="payAmount">Số tiền thanh toán (VND)</label>
+          <input type="number" id="payAmount" min="1000" step="1000" required />
+          <div class="quick-amounts" id="quickAmounts"></div>
+        </div>
+        <div class="form-row">
+          <label for="payMethod">Phương thức thanh toán</label>
+          <select id="payMethod">
+            <option value="BANK_TRANSFER">Chuyển khoản ngân hàng</option>
+            <option value="CARD">Thẻ ngân hàng</option>
+            <option value="CASH">Tiền mặt tại quầy</option>
+          </select>
+        </div>
+        <div class="form-row idem-box">
+          <div class="idem-head">
+            <label for="payIdemKey">Mã giao dịch (Idempotency-Key)</label>
+            <button type="button" class="link-btn" id="newIdemKeyBtn">Sinh mã mới</button>
+          </div>
+          <input type="text" id="payIdemKey" readonly />
+        </div>
+
+        <div id="payFeedback"></div>
+
+        <div class="modal-actions">
+          <button type="submit" class="btn-primary" id="paySubmitBtn">Xác nhận thanh toán</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="footer">Chủ đề 04 · Tích hợp ứng dụng thông qua REST API và cổng thông tin Portal</footer>
+  <script src="app.js"></script>
+</body>
+</html>

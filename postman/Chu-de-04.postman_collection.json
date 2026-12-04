@@ -1,0 +1,2988 @@
+{
+  "info": {
+    "_postman_id": "affa9687-4633-54ce-8705-9e51b95fa6c2",
+    "name": "Chủ đề 04 - REST API & Portal (Full Resilience Edition)",
+    "description": "Kiểm thử toàn diện Academic API, Finance API và Portal: chuẩn PTIT (snake_case), lọc ngành/học kỳ, POST /lookup, 400/404/405/409/422, Idempotency-Key chống trừ đúp, thanh toán 2 chiều qua Portal, Timeout, Circuit Breaker, Fallback Cache & lỗi CSDL.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Kiểm tra chung cho mọi request",
+          "pm.test(\"[Chung] Response là JSON có meta.request_id & Cache-Control: no-store\", () => {",
+          "  pm.response.to.be.json;",
+          "  pm.expect(pm.response.json().meta.request_id).to.be.a(\"string\");",
+          "  pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");",
+          "});"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "unpaid_fee_id",
+      "value": "4",
+      "type": "string"
+    },
+    {
+      "key": "unpaid_remaining",
+      "value": "5200000",
+      "type": "string"
+    },
+    {
+      "key": "after_first_pay_remaining",
+      "value": "4200000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00. Chuẩn bị dữ liệu",
+      "item": [
+        {
+          "name": "Reset dữ liệu Academic",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              }
+            ],
+            "url": "{{academic_url}}/admin/reset",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset dữ liệu Finance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              }
+            ],
+            "url": "{{finance_url}}/admin/reset",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Academic về chế độ normal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/admin/chaos",
+            "description": "Giả lập sự cố: normal",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"normal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 - đã chuyển chế độ normal\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.mode).to.eql(\"normal\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Finance về chế độ normal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/admin/chaos",
+            "description": "Giả lập sự cố: normal",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"normal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 - đã chuyển chế độ normal\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.mode).to.eql(\"normal\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset Cầu dao & Xoá Cache trên Portal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/demo/reset",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clear_cache\": true,\n  \"reset_circuits\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - đã reset Circuit Breaker & Cache\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.cache.entries).to.eql(0);",
+                  "  pm.expect(d.circuits.academic.state).to.eql(\"CLOSED\");",
+                  "  pm.expect(d.circuits.finance.state).to.eql(\"CLOSED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01. Academic API",
+      "item": [
+        {
+          "name": "A1 - Lấy sinh viên B21DCCN001 (thành công)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students/B21DCCN001",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Đúng sinh viên và đủ trường snake_case\", () => {",
+                  "  pm.expect(body.success).to.be.true;",
+                  "  pm.expect(body.data.student_id).to.eql(\"B21DCCN001\");",
+                  "  pm.expect(body.data).to.include.all.keys(\"full_name\",\"date_of_birth\",\"gender\",\"email\",\"class_name\",\"major_code\",\"major_name\",\"enrollment_year\",\"gpa\",\"status\");",
+                  "});",
+                  "pm.test(\"Có header X-Request-Id\", () => pm.response.to.have.header(\"X-Request-Id\"));",
+                  "pm.test(\"Phản hồi < 500ms\", () => pm.expect(pm.response.responseTime).to.be.below(500));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A2 - Chuẩn hoá mã chữ thường + khoảng trắng (%20b21dccn002%20)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students/%20b21dccn002%20",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Chuẩn hoá về B21DCCN002\", () => pm.expect(pm.response.json().data.student_id).to.eql(\"B21DCCN002\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A3 - Không tìm thấy (B21DCCN999)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students/B21DCCN999",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"error.code = STUDENT_NOT_FOUND\", () => { pm.expect(body.success).to.be.false; pm.expect(body.error.code).to.eql(\"STUDENT_NOT_FOUND\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A4 - Mã không hợp lệ (ABC123)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students/ABC123",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"error.code = INVALID_STUDENT_ID\", () => { pm.expect(body.success).to.be.false; pm.expect(body.error.code).to.eql(\"INVALID_STUDENT_ID\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A5 - Danh sách lớp D21CQCN01-B, phân trang",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students?class_name=D21CQCN01-B&page=1&limit=2",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Đều thuộc lớp D21CQCN01-B\", () => {",
+                  "  pm.expect(body.data.length).to.be.at.most(2);",
+                  "  body.data.forEach(s => pm.expect(s.class_name).to.eql(\"D21CQCN01-B\"));",
+                  "});",
+                  "pm.test(\"Có pagination.total = 2\", () => {",
+                  "  pm.expect(body.pagination).to.include.all.keys(\"page\", \"limit\", \"total\", \"total_pages\");",
+                  "  pm.expect(body.pagination.total).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A5b - Lọc theo ngành CN (count = 7)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students?major=CN",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"count = 7 và mọi phần tử thuộc CN\", () => {",
+                  "  pm.expect(body.count).to.eql(7);",
+                  "  pm.expect(body.filters.major).to.eql(\"CN\");",
+                  "  body.data.forEach(s => pm.expect(s.major_code).to.eql(\"CN\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A5c - Ngành hợp lệ nhưng rỗng (?major=XX -> 200, count = 0)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students?major=XX",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Danh sách rỗng không phải 404\", () => { pm.expect(body.count).to.eql(0); pm.expect(body.data).to.be.an(\"array\").that.is.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A5d - Mã ngành không hợp lệ (?major=cntt -> 400 INVALID_MAJOR)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students?major=cntt",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error.code = INVALID_MAJOR\", () => pm.expect(pm.response.json().error.code).to.eql(\"INVALID_MAJOR\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A6 - Tham số phân trang không hợp lệ (limit=1000&page=0)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students?limit=1000&page=0",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"error.code = VALIDATION_ERROR\", () => pm.expect(body.error.code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"Báo lỗi cả page và limit\", () => pm.expect(body.error.details.map(d => d.field)).to.include.members([\"page\", \"limit\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A7 - Health check",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/health",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"status UP và database UP\", () => { pm.expect(body.data.status).to.eql(\"UP\"); pm.expect(body.data.database).to.eql(\"UP\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A1b - Sinh viên mới biên GPA = null (B25DCCN014)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students/B25DCCN014",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"gpa là null\", () => { pm.expect(body.data.student_id).to.eql(\"B25DCCN014\"); pm.expect(body.data.gpa).to.be.null; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A4b - Chuỗi SQL injection ở path (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students/B21DCCN001'%20OR%201=1%20--",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Chặn SQL injection -> INVALID_STUDENT_ID\", () => pm.expect(pm.response.json().error.code).to.eql(\"INVALID_STUDENT_ID\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A4c - Chuỗi quá dài > 50 ký tự (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students/{{long_id}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Từ chối chuỗi quá dài -> INVALID_STUDENT_ID\", () => pm.expect(pm.response.json().error.code).to.eql(\"INVALID_STUDENT_ID\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A6b - Sai phương thức HTTP POST lên endpoint GET (405)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/api/v1/students/B21DCCN001",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 405\", () => pm.response.to.have.status(405));",
+                  "pm.test(\"error.code = METHOD_NOT_ALLOWED & header Allow\", () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql(\"METHOD_NOT_ALLOWED\");",
+                  "  pm.expect(pm.response.headers.get(\"Allow\")).to.include(\"GET\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02. Finance API & Idempotency",
+      "item": [
+        {
+          "name": "F1 - Học phí B21DCCN002 (còn nợ, lưu biến để test thanh toán)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN002",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const s = body.data.summary;",
+                  "pm.test(\"Tổng = Đã đóng + Còn nợ\", () => pm.expect(s.total_fee).to.eql(s.total_paid + s.total_remaining));",
+                  "pm.test(\"Số khoản phí khớp\", () => pm.expect(body.data.items.length).to.eql(s.item_count));",
+                  "pm.test(\"Trạng thái hợp lệ\", () => body.data.items.forEach(f => pm.expect([\"PAID\",\"PARTIAL\",\"UNPAID\"]).to.include(f.status)));",
+                  "const unpaid = body.data.items.find(f => f.remaining_amount > 0);",
+                  "pm.collectionVariables.set(\"unpaid_fee_id\", unpaid.fee_id);",
+                  "pm.collectionVariables.set(\"unpaid_remaining\", unpaid.remaining_amount);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F1b - Học phí nhiều học kỳ B21DCCN001 (tổng 20.400.000đ)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN001",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test(\"2 học kỳ, total_fee = 20400000\", () => {",
+                  "  pm.expect(d.items.length).to.eql(2);",
+                  "  pm.expect(d.summary.total_fee).to.eql(20400000);",
+                  "  pm.expect(d.summary.total_fee).to.eql(d.items.reduce((s, x) => s + x.total_fee, 0));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F2 - Sinh viên chưa có dữ liệu học phí (B25DCCN014)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B25DCCN014",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"error.code = TUITION_NOT_FOUND\", () => pm.expect(pm.response.json().error.code).to.eql(\"TUITION_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F3 - Mã không hợp lệ (ABC123)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/ABC123",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error.code = INVALID_STUDENT_ID\", () => pm.expect(pm.response.json().error.code).to.eql(\"INVALID_STUDENT_ID\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F4 - Lọc theo học kỳ B21DCCN002?semester=2025-2026_HK2",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN002?semester=2025-2026_HK2",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test(\"1 khoản, PARTIAL, còn 5.200.000, quá hạn\", () => {",
+                  "  pm.expect(d.semester_filter).to.eql(\"2025-2026_HK2\");",
+                  "  pm.expect(d.items.length).to.eql(1);",
+                  "  pm.expect(d.items[0].status).to.eql(\"PARTIAL\");",
+                  "  pm.expect(d.items[0].remaining_amount).to.eql(5200000);",
+                  "  pm.expect(d.items[0].is_overdue).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F4b - Học kỳ sai định dạng (400 INVALID_SEMESTER)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN001?semester=HK1",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error.code = INVALID_SEMESTER\", () => pm.expect(pm.response.json().error.code).to.eql(\"INVALID_SEMESTER\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F4c - Học kỳ hợp lệ nhưng chưa có khoản phí (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN001?semester=2024-2025_HK2",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"error.code = TUITION_NOT_FOUND\", () => pm.expect(pm.response.json().error.code).to.eql(\"TUITION_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F5 - POST thanh toán kèm Idempotency-Key lần 1 (201 Created)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "idem-test-001"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN002/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fee_id\": {{unpaid_fee_id}},\n  \"amount\": 1000000,\n  \"method\": \"BANK_TRANSFER\",\n  \"note\": \"Test thanh toán lần 1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có header Location & idempotent_replayed = false\", () => {",
+                  "  pm.response.to.have.header(\"Location\");",
+                  "  pm.expect(body.data.idempotent_replayed).to.be.false;",
+                  "});",
+                  "pm.test(\"Khoản phí đã giảm nợ 1.000.000\", () => {",
+                  "  const before = Number(pm.collectionVariables.get(\"unpaid_remaining\"));",
+                  "  pm.expect(body.data.fee.remaining_amount).to.eql(before - 1000000);",
+                  "  pm.collectionVariables.set(\"after_first_pay_remaining\", body.data.fee.remaining_amount);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F5b - POST gửi lặp CÙNG Idempotency-Key (200 OK - không trừ tiền lần 2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "idem-test-001"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN002/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fee_id\": 4,\n  \"amount\": 1000000,\n  \"method\": \"BANK_TRANSFER\",\n  \"note\": \"Test thanh toán lần 1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"X-Idempotent-Replayed = true & idempotent_replayed = true\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"X-Idempotent-Replayed\")).to.eql(\"true\");",
+                  "  pm.expect(body.data.idempotent_replayed).to.be.true;",
+                  "});",
+                  "pm.test(\"Số nợ KHÔNG bị trừ thêm lần 2\", () => {",
+                  "  const expected = Number(pm.collectionVariables.get(\"after_first_pay_remaining\"));",
+                  "  pm.expect(body.data.fee.remaining_amount).to.eql(expected);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F5c - POST dùng lại Idempotency-Key nhưng đổi số tiền (409 Conflict)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "idem-test-001"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN002/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fee_id\": 4,\n  \"amount\": 2000000,\n  \"method\": \"BANK_TRANSFER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"error.code = IDEMPOTENCY_KEY_CONFLICT\", () => pm.expect(pm.response.json().error.code).to.eql(\"IDEMPOTENCY_KEY_CONFLICT\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F6 - POST dữ liệu không hợp lệ (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN002/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fee_id\": 4,\n  \"amount\": -500,\n  \"method\": \"BITCOIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"error.code = VALIDATION_ERROR\", () => pm.expect(body.error.code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"Liệt kê lỗi amount và method\", () => pm.expect(body.error.details.map(d => d.field)).to.include.members([\"amount\", \"method\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F7 - POST số tiền vượt số nợ (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN002/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fee_id\": 4,\n  \"amount\": 99999999,\n  \"method\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"error.code = AMOUNT_EXCEEDS_OUTSTANDING\", () => pm.expect(pm.response.json().error.code).to.eql(\"AMOUNT_EXCEEDS_OUTSTANDING\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F8 - POST khoản đã đóng đủ (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN001/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fee_id\": 1,\n  \"amount\": 100000,\n  \"method\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"error.code = FEE_ALREADY_PAID\", () => pm.expect(pm.response.json().error.code).to.eql(\"FEE_ALREADY_PAID\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F9 - POST khoản phí của SV khác (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN002/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fee_id\": 1,\n  \"amount\": 100000,\n  \"method\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"error.code = FEE_NOT_FOUND\", () => pm.expect(pm.response.json().error.code).to.eql(\"FEE_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F10 - POST JSON sai cú pháp (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN002/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{broken_json",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error.code = INVALID_JSON\", () => pm.expect(pm.response.json().error.code).to.eql(\"INVALID_JSON\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "F11 - Sai phương thức HTTP DELETE lên endpoint GET (405)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN001",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 405\", () => pm.response.to.have.status(405));",
+                  "pm.test(\"error.code = METHOD_NOT_ALLOWED & Allow\", () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql(\"METHOD_NOT_ALLOWED\");",
+                  "  pm.expect(pm.response.headers.get(\"Allow\")).to.include(\"GET\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03. Portal (Tổng hợp, POST /lookup & Thanh toán 2 chiều)",
+      "item": [
+        {
+          "name": "P1 - Tổng hợp B21DCCN001 (thành công đầy đủ)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN001/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có cả thông tin SV và học phí, partial = false\", () => {",
+                  "  pm.expect(body.partial).to.be.false;",
+                  "  pm.expect(body.data.student.full_name).to.be.a(\"string\");",
+                  "  pm.expect(body.data.tuition.summary).to.be.an(\"object\");",
+                  "});",
+                  "pm.test(\"Cả 2 nguồn OK & không lấy từ cache\", () => {",
+                  "  pm.expect(body.sources.academic.outcome).to.eql(\"OK\");",
+                  "  pm.expect(body.sources.finance.outcome).to.eql(\"OK\");",
+                  "  pm.expect(body.tuition_meta.from_cache).to.be.false;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P2 - SV chưa có học phí (B25DCCN014)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B25DCCN014/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"tuition = null, partial = false, có notice NO_TUITION_RECORD\", () => {",
+                  "  pm.expect(body.partial).to.be.false;",
+                  "  pm.expect(body.data.tuition).to.be.null;",
+                  "  pm.expect(body.notices[0].code).to.eql(\"NO_TUITION_RECORD\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P3 - Không tìm thấy (B21DCCN999)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN999/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"error.code = STUDENT_NOT_FOUND\", () => pm.expect(pm.response.json().error.code).to.eql(\"STUDENT_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P4 - Mã không hợp lệ (ABC123) - không gọi API phía sau",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/ABC123/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"error.code = INVALID_STUDENT_ID và không gọi upstream\", () => {",
+                  "  pm.expect(body.error.code).to.eql(\"INVALID_STUDENT_ID\");",
+                  "  pm.expect(body.sources).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P5 - X-Request-Id được truyền xuyên suốt",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "demo-trace-001"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Header trả về giữ nguyên request id\", () => pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.eql(\"demo-trace-001\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P6 - Đóng học phí 500.000đ qua Portal (201 Created)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "portal-idem-001"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fee_id\": 4,\n  \"amount\": 500000,\n  \"method\": \"CARD\",\n  \"note\": \"Đóng trực tiếp qua Portal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Portal chuyển tiếp thành công sang Finance API\", () => {",
+                  "  pm.expect(body.sources.finance.outcome).to.eql(\"OK\");",
+                  "  pm.expect(body.data.amount).to.eql(500000);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P7 - Gửi lặp cùng Idempotency-Key qua Portal (200 OK)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "portal-idem-001"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fee_id\": 4,\n  \"amount\": 500000,\n  \"method\": \"CARD\",\n  \"note\": \"Đóng trực tiếp qua Portal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Portal trả 200 & X-Idempotent-Replayed = true\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"X-Idempotent-Replayed\")).to.eql(\"true\");",
+                  "  pm.expect(body.data.idempotent_replayed).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P8 - Health toàn hệ thống (kèm Circuit Breaker & Cache)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/health",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"status UP và có trạng thái circuit\", () => {",
+                  "  pm.expect(body.data.status).to.eql(\"UP\");",
+                  "  pm.expect(body.data.dependencies.finance.circuit.state).to.eql(\"CLOSED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P4b - Portal: SQL injection bị chặn ngay tại biên (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN001'%20OR%201=1%20--/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"INVALID_STUDENT_ID và không gọi API phía sau\", () => {",
+                  "  pm.expect(body.error.code).to.eql(\"INVALID_STUDENT_ID\");",
+                  "  pm.expect(body.sources).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P5b - Lọc X-Request-Id không an toàn",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "bad/id with spaces"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const rid = pm.response.headers.get(\"X-Request-Id\");",
+                  "pm.test(\"X-Request-Id không an toàn đã được thay bằng UUID hợp lệ\", () => {",
+                  "  pm.expect(rid).to.not.eql(\"bad/id with spaces\");",
+                  "  pm.expect(rid).to.match(/^[A-Za-z0-9._-]{1,64}$/);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P7b - Portal: Chặn sớm payload thanh toán thiếu trường (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 100000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"VALIDATION_ERROR và fail-fast không gọi Finance\", () => {",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_ERROR\");",
+                  "  pm.expect(body.sources).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P9 - Portal: Sai phương thức HTTP lên /overview (405)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN001/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 405\", () => pm.response.to.have.status(405));",
+                  "pm.test(\"error.code = METHOD_NOT_ALLOWED & Allow GET\", () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql(\"METHOD_NOT_ALLOWED\");",
+                  "  pm.expect(pm.response.headers.get(\"Allow\")).to.include(\"GET\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "L1 - POST /api/v1/portal/lookup thành công + truy vết tc36-demo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "tc36-demo"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/lookup",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"student_id\": \"B21DCCN001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Giữ nguyên X-Request-Id = tc36-demo\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"X-Request-Id\")).to.eql(\"tc36-demo\");",
+                  "  pm.expect(body.meta.request_id).to.eql(\"tc36-demo\");",
+                  "});",
+                  "pm.test(\"Đủ student & tuition, partial = false\", () => {",
+                  "  pm.expect(body.partial).to.be.false;",
+                  "  pm.expect(body.data.student.student_id).to.eql(\"B21DCCN001\");",
+                  "  pm.expect(body.data.tuition.items.length).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "L2 - POST /lookup lọc theo học kỳ (semester)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/lookup",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"student_id\": \"B21DCCN002\",\n  \"semester\": \"2025-2026_HK2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test(\"Chỉ trả học kỳ 2025-2026_HK2\", () => {",
+                  "  pm.expect(d.tuition.semester_filter).to.eql(\"2025-2026_HK2\");",
+                  "  pm.expect(d.tuition.items.length).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "L3 - POST /lookup mã rỗng (\"   \") -> 400 INVALID_STUDENT_ID",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/lookup",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"student_id\": \"   \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"INVALID_STUDENT_ID\", () => pm.expect(pm.response.json().error.code).to.eql(\"INVALID_STUDENT_ID\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "L4 - POST /lookup thiếu trường student_id ({}) -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/lookup",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"INVALID_STUDENT_ID\", () => pm.expect(pm.response.json().error.code).to.eql(\"INVALID_STUDENT_ID\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "L5 - POST /lookup body không phải JSON -> 400 INVALID_REQUEST_BODY",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "text/plain"
+              }
+            ],
+            "url": "{{portal_url}}/lookup",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "student_id=B21DCCN001",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"INVALID_REQUEST_BODY\", () => pm.expect(pm.response.json().error.code).to.eql(\"INVALID_REQUEST_BODY\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "L6 - GET /lookup sai phương thức -> 405 METHOD_NOT_ALLOWED",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/lookup",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 405\", () => pm.response.to.have.status(405));",
+                  "pm.test(\"METHOD_NOT_ALLOWED\", () => pm.expect(pm.response.json().error.code).to.eql(\"METHOD_NOT_ALLOWED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04. Kịch bản lỗi cơ bản (chưa có Cache)",
+      "item": [
+        {
+          "name": "E0a - Xoá Cache trước khi test lỗi cơ bản",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/demo/reset",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clear_cache\": true,\n  \"reset_circuits\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - đã reset Circuit Breaker & Cache\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.cache.entries).to.eql(0);",
+                  "  pm.expect(d.circuits.academic.state).to.eql(\"CLOSED\");",
+                  "  pm.expect(d.circuits.finance.state).to.eql(\"CLOSED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E0b - Gọi /admin không có khoá (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/admin/chaos",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"error\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"error.code = UNAUTHORIZED\", () => pm.expect(pm.response.json().error.code).to.eql(\"UNAUTHORIZED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E1 - Finance trả lỗi 500",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/admin/chaos",
+            "description": "Giả lập sự cố: error",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"error\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 - đã chuyển chế độ error\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.mode).to.eql(\"error\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E2 - Portal: Finance lỗi (chưa có cache) -> vẫn có SV, tuition = null",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"partial = true, có student, tuition = null\", () => {",
+                  "  pm.expect(body.partial).to.be.true;",
+                  "  pm.expect(body.data.student.student_id).to.eql(\"B21DCCN002\");",
+                  "  pm.expect(body.data.tuition).to.be.null;",
+                  "});",
+                  "pm.test(\"Cảnh báo FINANCE_SERVER_ERROR\", () => pm.expect(body.warnings[0].code).to.eql(\"FINANCE_SERVER_ERROR\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E3 - Finance chậm 5 giây",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/admin/chaos",
+            "description": "Giả lập sự cố: delay",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"delay\",\n  \"ms\": 5000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 - đã chuyển chế độ delay\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.mode).to.eql(\"delay\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E4 - Portal: Finance timeout -> cắt sau ~3s",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Cảnh báo FINANCE_TIMEOUT\", () => pm.expect(body.warnings[0].code).to.eql(\"FINANCE_TIMEOUT\"));",
+                  "pm.test(\"Không chờ hết 5s (timeout 3s)\", () => pm.expect(pm.response.responseTime).to.be.below(4500));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E5 - Academic trả lỗi 500 (Finance vẫn chậm)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/admin/chaos",
+            "description": "Giả lập sự cố: error",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"error\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 - đã chuyển chế độ error\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.mode).to.eql(\"error\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E6 - Portal: cả 2 dịch vụ lỗi -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 503\", () => pm.response.to.have.status(503));",
+                  "pm.test(\"error.code = SERVICES_UNAVAILABLE\", () => pm.expect(pm.response.json().error.code).to.eql(\"SERVICES_UNAVAILABLE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E7 - Finance trở lại bình thường",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/admin/chaos",
+            "description": "Giả lập sự cố: normal",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"normal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 - đã chuyển chế độ normal\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.mode).to.eql(\"normal\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E7b - Reset cầu dao để kiểm tra riêng Academic lỗi",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/demo/reset",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clear_cache\": true,\n  \"reset_circuits\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - đã reset Circuit Breaker & Cache\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.cache.entries).to.eql(0);",
+                  "  pm.expect(d.circuits.academic.state).to.eql(\"CLOSED\");",
+                  "  pm.expect(d.circuits.finance.state).to.eql(\"CLOSED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E8 - Portal: chỉ Academic lỗi -> 502 (kèm partial_data)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 502\", () => pm.response.to.have.status(502));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"error.code = ACADEMIC_SERVICE_UNAVAILABLE\", () => pm.expect(body.error.code).to.eql(\"ACADEMIC_SERVICE_UNAVAILABLE\"));",
+                  "pm.test(\"Vẫn trả dữ liệu học phí trong partial_data\", () => pm.expect(body.partial_data.tuition).to.be.an(\"object\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E9 - Academic chậm 5 giây",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/admin/chaos",
+            "description": "Giả lập sự cố: delay",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"delay\",\n  \"ms\": 5000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 - đã chuyển chế độ delay\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.mode).to.eql(\"delay\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E10 - Portal: Academic timeout -> 504",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 504\", () => pm.response.to.have.status(504));",
+                  "pm.test(\"error.code = ACADEMIC_TIMEOUT\", () => pm.expect(pm.response.json().error.code).to.eql(\"ACADEMIC_TIMEOUT\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E11 - Academic trở lại bình thường",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{academic_url}}/admin/chaos",
+            "description": "Giả lập sự cố: normal",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"normal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 - đã chuyển chế độ normal\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.mode).to.eql(\"normal\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E12 - Đóng lại toàn bộ cầu dao & kiểm tra sẵn sàng",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/demo/reset",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clear_cache\": true,\n  \"reset_circuits\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 - đã reset Circuit Breaker & Cache\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.cache.entries).to.eql(0);",
+                  "  pm.expect(d.circuits.academic.state).to.eql(\"CLOSED\");",
+                  "  pm.expect(d.circuits.finance.state).to.eql(\"CLOSED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05. Chịu lỗi nâng cao (Circuit Breaker & Fallback Cache)",
+      "item": [
+        {
+          "name": "R1 - Tra cứu B21DCCN002 lúc bình thường để nạp Fallback Cache",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Lấy trực tiếp & đã nạp vào Cache\", () => {",
+                  "  pm.expect(body.partial).to.be.false;",
+                  "  pm.expect(body.tuition_meta.from_cache).to.be.false;",
+                  "  pm.expect(body.data.tuition.summary.total_fee).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R2 - Giả lập Finance sập (trả 500)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/admin/chaos",
+            "description": "Giả lập sự cố: error",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"error\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 - đã chuyển chế độ error\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.mode).to.eql(\"error\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R3 - Lỗi liên tiếp lần 1/3 -> Bù dữ liệu từ Fallback Cache",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"partial = true nhưng vẫn có học phí nhờ Fallback Cache\", () => {",
+                  "  pm.expect(body.partial).to.be.true;",
+                  "  pm.expect(body.tuition_meta.from_cache).to.be.true;",
+                  "  pm.expect(body.data.tuition).to.be.an(\"object\");",
+                  "  pm.expect(body.sources.finance.circuit_state).to.eql(\"CLOSED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R4 - Lỗi liên tiếp lần 2/3 -> Tiếp tục dùng Fallback Cache",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Vẫn CLOSED sau 2 lỗi\", () => {",
+                  "  pm.expect(body.sources.finance.circuit_state).to.eql(\"CLOSED\");",
+                  "  pm.expect(body.tuition_meta.from_cache).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R5 - Lỗi liên tiếp lần 3/3 -> Cầu dao Finance nhảy sang OPEN!",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Đủ ngưỡng 3 lỗi -> circuit_state = OPEN\", () => {",
+                  "  pm.expect(body.sources.finance.outcome).to.eql(\"SERVER_ERROR\");",
+                  "  pm.expect(body.sources.finance.circuit_state).to.eql(\"OPEN\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R6 - Lần gọi thứ 4 (khi Cầu dao OPEN) -> Ngắt mạch tức thì (< 100ms)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"CIRCUIT_OPEN, duration_ms < 10ms, vẫn có dữ liệu Cache\", () => {",
+                  "  pm.expect(body.sources.finance.outcome).to.eql(\"CIRCUIT_OPEN\");",
+                  "  pm.expect(body.sources.finance.duration_ms).to.be.below(10);",
+                  "  pm.expect(body.warnings[0].code).to.eql(\"FINANCE_CIRCUIT_OPEN\");",
+                  "  pm.expect(body.tuition_meta.from_cache).to.be.true;",
+                  "  pm.expect(pm.response.responseTime).to.be.below(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R7 - Thử POST thanh toán khi Cầu dao đang OPEN -> 503 tức thì",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fee_id\": 4,\n  \"amount\": 100000,\n  \"method\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 503\", () => pm.response.to.have.status(503));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"error.code = FINANCE_CIRCUIT_OPEN\", () => pm.expect(body.error.code).to.eql(\"FINANCE_CIRCUIT_OPEN\"));",
+                  "pm.test(\"outcome = CIRCUIT_OPEN\", () => pm.expect(body.sources.finance.outcome).to.eql(\"CIRCUIT_OPEN\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R8 - Khôi phục toàn bộ qua Demo Reset API",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/demo/reset",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clear_cache\": true,\n  \"reset_circuits\": true,\n  \"reset_chaos\": true,\n  \"reset_data\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test(\"Cả 2 cầu dao về CLOSED\", () => {",
+                  "  pm.expect(d.circuits.academic.state).to.eql(\"CLOSED\");",
+                  "  pm.expect(d.circuits.finance.state).to.eql(\"CLOSED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R9 - Kiểm tra lại Health toàn hệ thống = UP",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/health",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status UP\", () => pm.expect(pm.response.json().data.status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06. Kiểm thử lỗi CSDL (DB_ERROR & /health 503)",
+      "item": [
+        {
+          "name": "D1 - Bật giả lập lỗi CSDL Finance (db_error)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{admin_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/admin/chaos",
+            "description": "Giả lập sự cố: db_error",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"db_error\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 - đã chuyển chế độ db_error\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.mode).to.eql(\"db_error\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "D2 - Finance /health trả 503 khi DB lỗi (database = DOWN)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/health",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 503\", () => pm.response.to.have.status(503));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"status DEGRADED và database DOWN\", () => {",
+                  "  pm.expect(body.data.status).to.eql(\"DEGRADED\");",
+                  "  pm.expect(body.data.database).to.eql(\"DOWN\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "D3 - Finance API trả 500 DB_ERROR",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{finance_url}}/api/v1/tuitions/B21DCCN001",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 500\", () => pm.response.to.have.status(500));",
+                  "pm.test(\"error.code = DB_ERROR\", () => pm.expect(pm.response.json().error.code).to.eql(\"DB_ERROR\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "D4 - Portal vẫn trả 200 partial khi Finance gặp lỗi DB",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/students/B21DCCN002/overview?bypass_cache=true",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"partial = true, vẫn có thông tin SV\", () => {",
+                  "  pm.expect(body.partial).to.be.true;",
+                  "  pm.expect(body.data.student.student_id).to.eql(\"B21DCCN002\");",
+                  "  pm.expect(body.data.tuition).to.be.null;",
+                  "  pm.expect(body.warnings[0].code).to.eql(\"FINANCE_SERVER_ERROR\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "D5 - Khôi phục toàn bộ chaos + circuit + cache",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/demo/reset",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clear_cache\": true,\n  \"reset_circuits\": true,\n  \"reset_chaos\": true,\n  \"reset_data\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test(\"Cả 2 API về normal và cầu dao CLOSED\", () => {",
+                  "  pm.expect(d.upstream.chaos.academic).to.eql(\"OK\");",
+                  "  pm.expect(d.upstream.chaos.finance).to.eql(\"OK\");",
+                  "  pm.expect(d.circuits.finance.state).to.eql(\"CLOSED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "D6 - Kiểm tra lại Portal Health = UP & database = UP",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{portal_url}}/api/v1/portal/health",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test(\"Hệ thống UP và cả 2 database UP\", () => {",
+                  "  pm.expect(d.status).to.eql(\"UP\");",
+                  "  pm.expect(d.dependencies.academic.database).to.eql(\"UP\");",
+                  "  pm.expect(d.dependencies.finance.database).to.eql(\"UP\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

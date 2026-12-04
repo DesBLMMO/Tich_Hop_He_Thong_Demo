@@ -1,0 +1,127 @@
+openapi: 3.0.3
+info:
+  title: Academic API
+  version: 1.1.0
+  description: |
+    Dịch vụ Đào tạo — cung cấp thông tin sinh viên (nguồn dữ liệu gốc về sinh viên).
+    Mọi response đều có dạng `{ success, data | error, meta }` (snake_case) và header `Cache-Control: no-store`.
+    Header `X-Request-Id` (khớp `^[A-Za-z0-9._-]{1,64}$`) dùng để truy vết request xuyên suốt các dịch vụ.
+servers:
+  - url: /
+tags:
+  - name: Students
+  - name: System
+paths:
+  /api/v1/students/{student_id}:
+    get:
+      tags: [Students]
+      summary: Lấy thông tin một sinh viên
+      parameters:
+        - name: student_id
+          in: path
+          required: true
+          description: Mã sinh viên PTIT dạng ^B\d{2}DC[A-Z]{2}\d{3}$ (tự trim + viết hoa)
+          schema: { type: string, maxLength: 50, example: B21DCCN001, pattern: '^B\d{2}DC[A-Z]{2}\d{3}$' }
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: '#/components/schemas/Student' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/v1/students:
+    get:
+      tags: [Students]
+      summary: Danh sách sinh viên (lọc theo ngành/lớp/trạng thái + phân trang)
+      parameters:
+        - { name: major, in: query, description: 'Mã ngành 2 chữ cái (CN, AT, VT, PT, KT)', schema: { type: string, pattern: '^[A-Z]{2}$', example: CN } }
+        - { name: class_name, in: query, schema: { type: string, example: D21CQCN01-B } }
+        - { name: status, in: query, schema: { type: string, enum: [STUDYING, SUSPENDED, GRADUATED] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Thành công (danh sách rỗng vẫn trả 200 với count=0)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { type: array, items: { $ref: '#/components/schemas/Student' } }
+                  count: { type: integer, minimum: 0 }
+                  filters:
+                    type: object
+                    properties:
+                      major: { type: string, nullable: true }
+                      class_name: { type: string, nullable: true }
+                      status: { type: string, nullable: true }
+                  pagination:
+                    type: object
+                    properties:
+                      page: { type: integer }
+                      limit: { type: integer }
+                      total: { type: integer }
+                      total_pages: { type: integer }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /health:
+    get:
+      tags: [System]
+      summary: Kiểm tra trạng thái dịch vụ và kết nối CSDL (SELECT 1)
+      responses:
+        '200': { description: Dịch vụ và CSDL sẵn sàng (status=UP, database=UP) }
+        '503': { description: Dịch vụ chạy nhưng không truy cập được CSDL (status=DEGRADED, database=DOWN) }
+components:
+  schemas:
+    Student:
+      type: object
+      properties:
+        student_id: { type: string, pattern: '^B\d{2}DC[A-Z]{2}\d{3}$', example: B21DCCN001 }
+        full_name: { type: string, example: Nguyễn Văn An }
+        date_of_birth: { type: string, format: date, example: '2003-03-15' }
+        gender: { type: string, enum: [Nam, Nữ] }
+        email: { type: string, format: email, example: annv.21cn001@demo.ptit.local }
+        class_name: { type: string, example: D21CQCN01-B }
+        major_code: { type: string, pattern: '^[A-Z]{2}$', example: CN }
+        major_name: { type: string, example: Công nghệ thông tin }
+        enrollment_year: { type: integer, example: 2021 }
+        gpa: { type: number, nullable: true, minimum: 0, maximum: 4, example: 3.45 }
+        status: { type: string, enum: [STUDYING, SUSPENDED, GRADUATED] }
+    Meta:
+      type: object
+      properties:
+        request_id: { type: string }
+        timestamp: { type: string, format: date-time }
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: array, items: { type: object } }
+        meta: { $ref: '#/components/schemas/Meta' }
+  responses:
+    BadRequest:
+      description: Dữ liệu đầu vào không hợp lệ
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Không tìm thấy dữ liệu
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    MethodNotAllowed:
+      description: Phương thức HTTP không được hỗ trợ (METHOD_NOT_ALLOWED)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ServerError:
+      description: Lỗi hệ thống hoặc lỗi CSDL (DB_ERROR)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

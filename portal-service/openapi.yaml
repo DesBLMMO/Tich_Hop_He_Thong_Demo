@@ -1,0 +1,150 @@
+openapi: 3.0.3
+info:
+  title: Portal API (Aggregator & BFF)
+  version: 2.1.0
+  description: |
+    Cổng thông tin sinh viên.
+    - Gọi **song song** Academic API và Finance API (timeout 3 giây).
+    - Tự bảo vệ bằng **Circuit Breaker** (ngắt mạch 15s sau 3 lỗi liên tiếp) và **Fallback Cache** (bộ nhớ đệm dự phòng).
+    - Hỗ trợ tra cứu tổng hợp (`GET /overview`, `POST /lookup`) và đóng học phí (`POST /payments` có `Idempotency-Key`).
+servers:
+  - url: /
+paths:
+  /api/v1/portal/students/{student_id}/overview:
+    get:
+      summary: Thông tin tổng hợp (sinh viên + học phí)
+      parameters:
+        - name: student_id
+          in: path
+          required: true
+          schema: { type: string, example: B21DCCN001, pattern: '^B\d{2}DC[A-Z]{2}\d{3}$' }
+        - name: semester
+          in: query
+          required: false
+          description: Lọc học phí theo học kỳ YYYY-YYYY_HKn
+          schema: { type: string, pattern: '^\d{4}-\d{4}_HK[1-3]$', example: 2025-2026_HK2 }
+        - name: bypass_cache
+          in: query
+          required: false
+          description: Đặt true nếu muốn bỏ qua Fallback Cache khi Finance lỗi
+          schema: { type: boolean, default: false }
+      responses:
+        '200': { description: 'Thành công. Nếu Finance lỗi thì partial = true, có warnings và dùng dữ liệu lưu đệm nếu có.' }
+        '400': { description: Mã sinh viên hoặc học kỳ sai định dạng (không gọi dịch vụ phía sau) }
+        '404': { description: Không tìm thấy sinh viên }
+        '405': { description: Sai phương thức HTTP (METHOD_NOT_ALLOWED) }
+        '502': { description: Academic API lỗi / không kết nối được }
+        '503': { description: Cả hai dịch vụ đều không khả dụng }
+        '504': { description: Academic API hết thời gian chờ }
+  /api/v1/portal/lookup:
+    post:
+      summary: Tra cứu tổng hợp qua JSON body (chuẩn Demo 04, có alias tại POST /lookup)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [student_id]
+              properties:
+                student_id: { type: string, example: B21DCCN001 }
+                semester: { type: string, example: 2025-2026_HK2 }
+                bypass_cache: { type: boolean, default: false }
+      responses:
+        '200': { description: Thành công (hoặc partial = true khi Finance gián đoạn) }
+        '400': { description: INVALID_REQUEST_BODY / INVALID_STUDENT_ID / INVALID_SEMESTER }
+        '404': { description: STUDENT_NOT_FOUND }
+        '405': { description: METHOD_NOT_ALLOWED }
+        '502': { description: ACADEMIC_SERVICE_UNAVAILABLE }
+        '503': { description: SERVICES_UNAVAILABLE }
+        '504': { description: ACADEMIC_TIMEOUT }
+  /lookup:
+    post:
+      summary: Alias của POST /api/v1/portal/lookup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [student_id]
+              properties:
+                student_id: { type: string, example: B21DCCN001 }
+                semester: { type: string, example: 2025-2026_HK2 }
+                bypass_cache: { type: boolean, default: false }
+      responses:
+        '200': { description: Thành công }
+        '400': { description: INVALID_REQUEST_BODY / INVALID_STUDENT_ID / INVALID_SEMESTER }
+        '404': { description: STUDENT_NOT_FOUND }
+        '405': { description: METHOD_NOT_ALLOWED }
+  /api/v1/portal/students/{student_id}/payments:
+    post:
+      summary: Thanh toán học phí qua Portal (chuyển tiếp tới Finance API kèm Idempotency-Key)
+      parameters:
+        - name: student_id
+          in: path
+          required: true
+          schema: { type: string, example: B21DCCN002, pattern: '^B\d{2}DC[A-Z]{2}\d{3}$' }
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, example: portal-pay-001 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fee_id, amount, method]
+              properties:
+                fee_id: { type: integer, example: 4 }
+                amount: { type: integer, example: 1000000 }
+                method: { type: string, enum: [CASH, BANK_TRANSFER, CARD] }
+                note: { type: string, example: Đóng học phí trên Portal }
+      responses:
+        '200': { description: Giao dịch trùng Idempotency-Key (không trừ tiền lần 2) }
+        '201': { description: Đã thanh toán thành công }
+        '400': { description: Dữ liệu đầu vào không hợp lệ }
+        '404': { description: Không tìm thấy sinh viên hoặc khoản phí }
+        '409': { description: Khoản phí đã đóng đủ hoặc xung đột Idempotency-Key }
+        '422': { description: Số tiền vượt quá số nợ }
+        '502': { description: Finance API lỗi }
+        '503': { description: Cầu dao Finance đang ngắt mạch (CIRCUIT_OPEN) }
+        '504': { description: Finance API hết thời gian chờ }
+  /api/v1/portal/health:
+    get:
+      summary: Trạng thái Portal, 2 API phía sau, Circuit Breaker và Cache
+      responses:
+        '200': { description: 'status = UP | DEGRADED | DOWN' }
+  /api/v1/portal/demo/chaos:
+    post:
+      summary: Điều khiển chế độ giả lập sự cố trên Academic / Finance (phục vụ thuyết trình)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target, mode]
+              properties:
+                target: { type: string, enum: [academic, finance] }
+                mode: { type: string, enum: [normal, delay, error, db_error] }
+                ms: { type: integer, example: 5000 }
+      responses:
+        '200': { description: Đã cập nhật chế độ chaos }
+  /api/v1/portal/demo/reset:
+    post:
+      summary: Reset Circuit Breaker, xoá Fallback Cache và (tuỳ chọn) khôi phục dữ liệu mẫu
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                clear_cache: { type: boolean, default: true }
+                reset_circuits: { type: boolean, default: true }
+                reset_chaos: { type: boolean, default: false }
+                reset_data: { type: boolean, default: false }
+      responses:
+        '200': { description: Đã reset thành công }
