@@ -105,7 +105,7 @@ Xem hướng dẫn chi tiết: [docs/vmware-setup.md](docs/vmware-setup.md). Tr�
 - Import vào Postman: `postman/Chu-de-04.postman_collection.json` + environment `local` hoặc `vm`.
 - Kiểm chứng CSDL & ràng buộc `CHECK` / `FOREIGN KEY` / trigger: `npm run verify:db` (29/29 mục kiểm tra).
 - Chạy tự động (cần 3 dịch vụ đang chạy): `npm test` → báo cáo HTML tại `reports/newman-report.html`.
-- Bộ test gồm **85 request, 254 assertion**: thành công, chuẩn hoá mã có khoảng trắng/chữ thường, lọc theo ngành (`count = 7` / rỗng `200 count = 0`), sinh viên biên `GPA = null`, không tìm thấy, đầu vào không hợp lệ (kể cả tham số mảng `?status=A&status=B` và học kỳ lệch năm `2025-2023_HK1`), SQL injection, chuỗi quá dài, `405 Method Not Allowed`, `400 INVALID_SEMESTER`, `POST /lookup` (`INVALID_REQUEST_BODY`), lọc `X-Request-Id`, `Cache-Control: no-store`, `Idempotency-Key` chống trừ đúp, thanh toán 2 chiều qua Portal, dịch vụ lỗi 500, lỗi CSDL (`503 /health` + `500 DB_ERROR`), timeout, `Circuit Breaker` và `Fallback Cache`.
+- Bộ test gồm **87 request, 259 assertion**: thành công, chuẩn hoá mã có khoảng trắng/chữ thường, lọc theo ngành (`count = 7` / rỗng `200 count = 0`), sinh viên biên `GPA = null`, không tìm thấy, đầu vào không hợp lệ (kể cả tham số mảng `?status=A&status=B` và học kỳ lệch năm `2025-2023_HK1`), SQL injection, chuỗi quá dài, `405 Method Not Allowed`, `400 INVALID_SEMESTER`, `POST /lookup` (`INVALID_REQUEST_BODY`), lọc `X-Request-Id`, `Cache-Control: no-store`, `Idempotency-Key` chống trừ đúp, thanh toán 2 chiều qua Portal, dịch vụ lỗi 500, lỗi CSDL (`503 /health` + `500 DB_ERROR`), timeout, `Circuit Breaker` và `Fallback Cache`.
 
 ## 7. Cấu trúc thư mục
 ```
