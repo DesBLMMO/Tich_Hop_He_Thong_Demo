@@ -101,9 +101,16 @@ function createApp(db = openDb()) {
     if (!(page >= 1)) errors.push({ field: 'page', message: 'page phải là số nguyên >= 1' });
     if (!(limit >= 1 && limit <= 100)) errors.push({ field: 'limit', message: 'limit phải là số nguyên từ 1 đến 100' });
 
-    const status = req.query.status?.toUpperCase();
-    if (req.query.status !== undefined && !['STUDYING', 'SUSPENDED', 'GRADUATED'].includes(status)) {
-      errors.push({ field: 'status', message: 'status phải là STUDYING | SUSPENDED | GRADUATED' });
+    let status = null;
+    if (req.query.status !== undefined) {
+      if (typeof req.query.status !== 'string') {
+        errors.push({ field: 'status', message: 'status phải là chuỗi ký tự STUDYING | SUSPENDED | GRADUATED' });
+      } else {
+        status = req.query.status.trim().toUpperCase();
+        if (!['STUDYING', 'SUSPENDED', 'GRADUATED'].includes(status)) {
+          errors.push({ field: 'status', message: 'status phải là STUDYING | SUSPENDED | GRADUATED' });
+        }
+      }
     }
 
     let classNameFilter = null;

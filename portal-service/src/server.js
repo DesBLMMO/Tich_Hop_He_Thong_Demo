@@ -8,6 +8,7 @@ const config = {
   academicUrl: (process.env.ACADEMIC_URL || 'http://localhost:3001').replace(/\/$/, ''),
   financeUrl: (process.env.FINANCE_URL || 'http://localhost:3002').replace(/\/$/, ''),
   timeoutMs: Number(process.env.UPSTREAM_TIMEOUT_MS || 3000),
+  demoMode: String(process.env.DEMO_MODE ?? 'true').trim().toLowerCase() === 'true',
 };
 
 createApp(config).listen(PORT, HOST, () => {

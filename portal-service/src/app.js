@@ -29,10 +29,18 @@ function createApp(config) {
     financeUrl,
     timeoutMs,
     adminKey = process.env.ADMIN_KEY || 'demo-admin-key',
+    demoMode = String(process.env.DEMO_MODE ?? 'true').trim().toLowerCase() === 'true',
     cbFailureThreshold = Number(process.env.CB_FAILURE_THRESHOLD || 3),
     cbCooldownMs = Number(process.env.CB_COOLDOWN_MS || 15000),
     cacheTtlMs = Number(process.env.CACHE_TTL_MS || 10 * 60 * 1000),
   } = config;
+
+  function requireDemoMode(req, res, next) {
+    if (!demoMode) {
+      return sendError(req, res, 403, 'DEMO_MODE_DISABLED', 'Chức năng demo đang tắt (DEMO_MODE=false).');
+    }
+    next();
+  }
 
   const breakers = {
     academic: new CircuitBreaker('academic', { failureThreshold: cbFailureThreshold, cooldownMs: cbCooldownMs }),
@@ -139,6 +147,7 @@ function createApp(config) {
     }
     const { fee_id, amount, method, note, idempotency_key } = value;
     const idemKey = idempotency_key || crypto.randomUUID();
+    res.set('Idempotency-Key', idemKey);
 
     const finance = await callService({
       name: 'finance',
@@ -173,20 +182,26 @@ function createApp(config) {
 
     if (finance.outcome === 'NOT_FOUND' || finance.outcome === 'CLIENT_ERROR') {
       const upstreamErr = finance.body?.error || { code: 'FINANCE_ERROR', message: finance.error_message };
-      return sendError(req, res, finance.http_status, upstreamErr.code, upstreamErr.message, upstreamErr.details, { sources });
+      return sendError(req, res, finance.http_status, upstreamErr.code, upstreamErr.message, upstreamErr.details, {
+        sources,
+        idempotency_key: idemKey,
+      });
     }
 
     if (finance.outcome === 'CIRCUIT_OPEN') {
-      return sendError(req, res, 503, 'FINANCE_CIRCUIT_OPEN', finance.error_message, undefined, { sources });
+      return sendError(req, res, 503, 'FINANCE_CIRCUIT_OPEN', finance.error_message, undefined, {
+        sources,
+        idempotency_key: idemKey,
+      });
     }
     if (finance.outcome === 'TIMEOUT') {
       return sendError(req, res, 504, 'FINANCE_TIMEOUT',
         `Dịch vụ Tài chính không phản hồi sau ${timeoutMs} ms. Bạn có thể gửi lại với cùng Idempotency-Key mà không lo bị trừ tiền 2 lần.`,
-        undefined, { sources });
+        undefined, { sources, idempotency_key: idemKey });
     }
     return sendError(req, res, 502, 'FINANCE_SERVICE_UNAVAILABLE',
       `Không thực hiện được giao dịch tại dịch vụ Tài chính: ${finance.error_message}`,
-      undefined, { sources });
+      undefined, { sources, idempotency_key: idemKey });
   });
 
   api.get('/health', async (req, res) => {
@@ -209,6 +224,7 @@ function createApp(config) {
     return sendSuccess(req, res, {
       service: 'portal-service',
       status: up === 2 ? 'UP' : up === 1 ? 'DEGRADED' : 'DOWN',
+      demo_mode: demoMode,
       timeout_ms: timeoutMs,
       cache: cache.stats(),
       dependencies: {
@@ -218,7 +234,7 @@ function createApp(config) {
     });
   });
 
-  api.post('/demo/chaos', async (req, res) => {
+  api.post('/demo/chaos', requireDemoMode, async (req, res) => {
     const { target, mode, ms, reset_circuit = true } = req.body || {};
     if (!['academic', 'finance'].includes(target)) {
       return sendError(req, res, 400, 'VALIDATION_ERROR', 'target phải là academic hoặc finance');
@@ -248,7 +264,7 @@ function createApp(config) {
     });
   });
 
-  api.post('/demo/reset', async (req, res) => {
+  api.post('/demo/reset', requireDemoMode, async (req, res) => {
     const {
       clear_cache = true,
       reset_circuits = true,

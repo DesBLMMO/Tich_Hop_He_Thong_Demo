@@ -59,7 +59,10 @@ async function callService({
         return result;
       }
       result.body = parsed;
-    } catch {
+    } catch (parseErr) {
+      if (parseErr?.name === 'AbortError' || controller.signal.aborted) {
+        throw parseErr;
+      }
       result.outcome = 'BAD_RESPONSE';
       result.error_message = 'Phản hồi không phải JSON hợp lệ';
       return result;
@@ -71,7 +74,7 @@ async function callService({
     if (!res.ok) result.error_message = result.body?.error?.message || `HTTP ${res.status}`;
     return result;
   } catch (err) {
-    if (err.name === 'AbortError') {
+    if (err?.name === 'AbortError' || controller.signal.aborted) {
       result.outcome = 'TIMEOUT';
       result.error_message = `Không phản hồi sau ${timeoutMs} ms`;
     } else {

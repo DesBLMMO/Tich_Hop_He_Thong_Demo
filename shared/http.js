@@ -69,6 +69,10 @@ function validateSemester(raw) {
   if (!value || !SEMESTER_REGEX.test(value)) {
     return { value: null, error: 'Học kỳ không đúng định dạng YYYY-YYYY_HKn, ví dụ 2025-2026_HK1.' };
   }
+  const [startYear, endYear] = value.slice(0, 9).split('-').map(Number);
+  if (endYear !== startYear + 1) {
+    return { value: null, error: 'Năm kết thúc học kỳ phải lớn hơn năm bắt đầu đúng 1 năm, ví dụ 2025-2026_HK1.' };
+  }
   return { value, error: null };
 }
 

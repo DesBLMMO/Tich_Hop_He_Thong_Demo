@@ -386,6 +386,13 @@ async function refreshHealth() {
     const acad = data.dependencies.academic;
     const fin = data.dependencies.finance;
 
+    if (data.demo_mode === false) {
+      $('toggleLabBtn').hidden = true;
+      $('labPanel').hidden = true;
+    } else {
+      $('toggleLabBtn').hidden = false;
+    }
+
     const item = (label, d) => {
       const cb = d.circuit?.state || 'CLOSED';
       const dotCls = d.status !== 'UP' ? 'red' : d.chaos?.mode && d.chaos.mode !== 'normal' ? 'yellow' : 'green';

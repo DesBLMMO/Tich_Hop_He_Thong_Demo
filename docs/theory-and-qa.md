@@ -130,7 +130,7 @@ Cache-Control: no-store
    - Mở Postman chạy `F5 - POST thanh toán 1.000.000đ` (`201 Created`) → quay lại Portal tra cứu `B21DCCN002` thấy **Còn nợ giảm ngay 1.000.000đ** (chứng minh dữ liệu thật đi qua API).
    - Chạy thử `F7` (`422` đóng quá số nợ) và `F8` (`409` khoản đã đóng đủ).
 6. **Phút 7 – Khả năng chạy lại tự động (Newman)**:
-   - Gõ `npm run test:vm` (hoặc `npm.cmd test`) → toàn bộ 83 requests / 248 assertions xanh 100%, mở file `reports/newman-report.html` cho giảng viên xem báo cáo kiểm thử trực quan.
+   - Gõ `npm run test:vm` (hoặc `npm.cmd test`) → toàn bộ 85 requests / 254 assertions xanh 100%, mở file `reports/newman-report.html` cho giảng viên xem báo cáo kiểm thử trực quan.
 
 ---
 
