@@ -121,7 +121,7 @@ Xem hướng dẫn chi tiết: [docs/vmware-setup.md](docs/vmware-setup.md). Tr�
 ```
 
 ## 8. Tài liệu phục vụ báo cáo, thuyết trình & vấn đáp
-- **Lý thuyết, kịch bản demo 7 phút, phân công 3 người & 25 câu hỏi vấn đáp**: [docs/theory-and-qa.md](docs/theory-and-qa.md)
+- **Lý thuyết, kịch bản demo 7 phút, phân công 3 người**: [docs/theory-and-qa.md](docs/theory-and-qa.md)
 - **Sơ đồ kiến trúc, Sequence Diagram & Flowchart**: [docs/diagrams.md](docs/diagrams.md)
 - **Hướng dẫn dựng 2 máy Host + VMware Ubuntu từng bước**: [docs/vmware-setup.md](docs/vmware-setup.md)
 - **Ví dụ phản mẫu (đọc thẳng CSDL)**: [docs/anti-pattern/portal-direct-db.js](docs/anti-pattern/portal-direct-db.js)
